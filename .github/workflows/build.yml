@@ -26,7 +26,18 @@ jobs:
       - name: Build debug APK
         run: |
           set -o pipefail
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          # Maven Central иногда отвечает 429 (лимит запросов) — повторяем с паузой.
+          for attempt in 1 2 3 4; do
+            echo "=== attempt $attempt ==="
+            if gradle assembleDebug --no-daemon --stacktrace \
+                -Dorg.gradle.internal.repository.max.retries=8 \
+                -Dorg.gradle.internal.repository.initial.backoff=1000 2>&1 | tee build.log; then
+              exit 0
+            fi
+            grep -q "status code 429" build.log || exit 1
+            sleep $((attempt * 60))
+          done
+          exit 1
 
       - uses: actions/upload-artifact@v4
         with:
